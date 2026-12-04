@@ -61,5 +61,16 @@ services:
       catalog-migrate:
         condition: service_completed_successfully
 
+  # Web UI: nginx serves the built React app and (temporarily, until the gateway in Phase 3)
+  # forwards /api/catalog/ to http://catalog:8000/ (see hiking-ui/nginx.conf).
+  ui:
+    build: ../../hiking-ui
+    image: hiking-ui:dev
+    ports:
+      - "5173:8080"
+    depends_on:
+      # nginx looks up the name "catalog" when it starts, so the catalog container must exist.
+      - catalog
+
 volumes:
   postgres-data:
