@@ -1,0 +1,9 @@
+# Local config and secrets: never commit; .env.example is the documented template
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store

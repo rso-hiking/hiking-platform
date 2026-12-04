@@ -1,0 +1,65 @@
+# Local development stack: the whole system with one command.
+#
+#   cd hiking-platform/local
+#   cp .env.example .env          # once
+#   docker compose up --build
+#
+# All services share one network that Compose creates. On it, services reach each other
+# by SERVICE NAME (e.g. postgres:5432), just like Kubernetes Services later.
+# "ports" only matters for reaching a service from the laptop (localhost:8001 etc.).
+# ${VAR} values come from the .env file next to this file.
+
+name: hiking
+
+services:
+  # One PostgreSQL server for local dev; every service gets its OWN database + user on it
+  # (created by the scripts in postgres-init/).
+  postgres:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env (cp .env.example .env)}
+      # Read by postgres-init/01-catalog.sh when it creates the catalog user.
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?set it in .env (cp .env.example .env)}
+    ports:
+      - "5432:5432"
+    volumes:
+      # Named volume: the data survives "docker compose down" (deleted only with "down -v").
+      - postgres-data:/var/lib/postgresql/data
+      # Our init scripts. This replaces the image's own 10_postgis.sh, which is fine:
+      # our scripts enable PostGIS only in the databases that need it.
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # "healthy" = accepts TCP connections. During the first-start init the server listens
+      # only on a local socket, so this check fails until the init scripts are done.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-off job: bring the catalog database schema up to date and load the seed trails,
+  # then exit. Same image as the service, different command (like a K8s Job later).
+  catalog-migrate:
+    build: ../../hiking-catalog
+    image: hiking-catalog:dev
+    command: ["sh", "-c", "alembic upgrade head && python -m app.adapters.db.seed"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://catalog:${CATALOG_DB_PASSWORD}@postgres:5432/catalog
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  catalog:
+    build: ../../hiking-catalog
+    image: hiking-catalog:dev
+    environment:
+      DATABASE_URL: postgresql+psycopg://catalog:${CATALOG_DB_PASSWORD}@postgres:5432/catalog
+    ports:
+      - "8001:8000"
+    depends_on:
+      # Start only after the migrations and seed finished with exit code 0.
+      catalog-migrate:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
