@@ -30,7 +30,7 @@ seed, then exits with 0 → `catalog` starts → `ui` starts.
 | `postgres` | 5432 | PostgreSQL 16 + PostGIS 3.5; one database + user per service |
 | `catalog-migrate` | – | one-off job: `alembic upgrade head` + seed, then exits |
 | `catalog` | 8001 | catalog API, e.g. http://localhost:8001/docs |
-| `ui` | 5173 | web UI (nginx), http://localhost:5173; forwards `/api/catalog/` to the catalog |
+| `ui` | 8090 | web UI (nginx), http://localhost:8090; forwards `/api/catalog/` to the catalog |
 
 Inside the Compose network, services reach each other by service name (`postgres:5432`), not via `localhost`.
 
@@ -48,7 +48,7 @@ docker compose ps -a                         # state of all containers (catalog-
 docker compose logs -f catalog               # follow the logs of one service
 docker compose up --build -d catalog         # rebuild + restart after a code change
 docker compose up -d catalog                 # only the backend (+ what it depends on), e.g. while
-                                             # working on the UI with npm run dev (also port 5173)
+                                             # working on the UI with npm run dev (hot reload, port 5173)
 docker compose exec postgres psql -U catalog -d catalog     # SQL shell in the catalog DB
 docker compose down                          # stop and remove containers; DB data is kept
 docker compose down -v                       # also delete the DB volume (fresh start)
@@ -56,9 +56,9 @@ docker compose down -v                       # also delete the DB volume (fresh 
 
 ### Common problems
 
-- **"port is already allocated" / "address already in use"**: something else uses 5432, 8001 or 5173,
-  e.g. the `catalog-db` container from the catalog README (`docker stop catalog-db`), a
-  `uv run uvicorn` on port 8001, or `npm run dev` in hiking-ui on port 5173.
+- **"port is already allocated" / "address already in use"**: something else uses 5432, 8001 or 8090,
+  e.g. the `catalog-db` container from the catalog README (`docker stop catalog-db`) or a
+  `uv run uvicorn` on port 8001.
 - **Changed a script in `postgres-init/` and nothing happened**: init scripts run only when the
   DB volume is empty. `docker compose down -v` and start again.
 - **"required variable ... is missing"**: there is no `local/.env`; run `cp .env.example .env`.

@@ -482,7 +482,7 @@ hiking-platform/
 | Topic | Convention |
 |---|---|
 | Container port | every backend listens on **8000** inside its container (gRPC on **50051**) |
-| Local ports (compose) | catalog 8001, profiles 8002, plans 8003, ai-advisor 8004, weather 8005, groups 8006, UI 5173, Keycloak 8080, Kafka 9092, Postgres 5432 |
+| Local ports (compose) | catalog 8001, profiles 8002, plans 8003, ai-advisor 8004, weather 8005, groups 8006, UI 5173 (`npm run dev`, Vite) / 8090 (Compose, nginx), Keycloak 8080, Kafka 9092, Postgres 5432 |
 | K8s Service names | `catalog`, `profiles`, `plans`, `ai-advisor`, `weather`, `groups`, `ui` (stable names, same namespace) |
 | Public paths | `/api/<service>/...` at the gateway, which strips the prefix (service sees `/trails`) |
 | Health | `GET /health/live`, `GET /health/ready` |
@@ -781,7 +781,7 @@ Add a `BackendTrafficPolicy` with a local rate limit (e.g. 20 requests/second pe
 
 1. Deploy Keycloak (official image `quay.io/keycloak/keycloak`, command `start`) with its own database (a `keycloak` database on the same Postgres server, its own user). Key settings: run behind a proxy (`KC_PROXY_HEADERS=xforwarded`, `KC_HTTP_ENABLED=true`), relative path `/auth`, hostname = your public URL + `/auth`, admin credentials from a Secret.
 2. In the admin console create realm `hiking`:
-   - client `hiking-ui`: public client, Standard flow (Authorization Code) + PKCE, valid redirect URIs `https://<host>/*` and `http://localhost:5173/*`, web origins likewise;
+   - client `hiking-ui`: public client, Standard flow (Authorization Code) + PKCE, valid redirect URIs `https://<host>/*`, `http://localhost:5173/*` (Vite dev) and `http://localhost:8090/*` (Compose), web origins likewise;
    - realm roles `user`, `admin`; default role `user`;
    - 3 to 4 test users (e.g. `ana`, `bor`, `cene`, admin `admin-demo`) for the demo.
 3. **Export the realm to `k8s/keycloak/realm-export.json`** and import it at startup (`--import-realm`), so the setup is reproducible and versioned (strip secrets/passwords from the export).

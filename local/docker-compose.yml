@@ -63,11 +63,12 @@ services:
 
   # Web UI: nginx serves the built React app and (temporarily, until the gateway in Phase 3)
   # forwards /api/catalog/ to http://catalog:8000/ (see hiking-ui/nginx.conf).
+  # Laptop port 8090, so it never clashes with "npm run dev" (Vite, port 5173).
   ui:
     build: ../../hiking-ui
     image: hiking-ui:dev
     ports:
-      - "5173:8080"
+      - "8090:8080"
     depends_on:
       # nginx looks up the name "catalog" when it starts, so the catalog container must exist.
       - catalog
