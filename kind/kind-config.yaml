@@ -1,0 +1,13 @@
+# Local Kubernetes cluster for testing our Helm charts before they go to AKS.
+#
+#   kind create cluster --config kind/kind-config.yaml      (run from hiking-platform/)
+#
+# kind runs every Kubernetes "node" as a Docker container on the laptop.
+# One node is enough for us: in kind the control-plane node also runs normal pods,
+# and more nodes would only cost RAM without teaching anything new yet.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+# Cluster name. kind adds the kubectl context "kind-rso" for it.
+name: rso
+nodes:
+  - role: control-plane

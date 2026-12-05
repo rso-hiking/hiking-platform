@@ -5,10 +5,12 @@ Kubernetes manifests, gateway, Keycloak, Kafka, observability, Terraform and doc
 
 ```
 hiking-platform/
-└── local/
-    ├── docker-compose.yml     # the whole system on a laptop, one command
-    ├── postgres-init/         # one script per service: creates its own DB + DB user
-    └── .env.example           # template for local/.env (passwords; .env is git-ignored)
+├── local/
+│   ├── docker-compose.yml     # the whole system on a laptop, one command
+│   ├── postgres-init/         # one script per service: creates its own DB + DB user
+│   └── .env.example           # template for local/.env (passwords; .env is git-ignored)
+└── kind/
+    └── kind-config.yaml       # local Kubernetes cluster "rso" (for testing the Helm charts)
 ```
 
 ## Local stack (Docker Compose)
@@ -64,3 +66,57 @@ docker compose down -v                       # also delete the DB volume (fresh 
 - **"required variable ... is missing"**: there is no `local/.env`; run `cp .env.example .env`.
 - **`catalog` doesn't start**: check `docker compose logs catalog-migrate`; the service waits for
   the migration job to succeed.
+
+## Local Kubernetes (kind)
+
+Before anything goes to AKS, we test the Helm charts on a local Kubernetes cluster. kind
+("Kubernetes in Docker") runs the cluster's node as a Docker container (`rso-control-plane`).
+
+Tested with kind v0.33.0 (Kubernetes v1.37.0) and Helm v4.3.2. Both of us should use the same kind
+version: each kind release has its own default node image, and with it its own Kubernetes version.
+
+```bash
+kind create cluster --config kind/kind-config.yaml   # once; the first run downloads the node image (1.3 GB on disk)
+kubectl --context kind-rso get nodes                 # rso-control-plane   Ready
+```
+
+**Which cluster am I talking to?** `kind create cluster` makes `kind-rso` kubectl's current context;
+`az aks get-credentials` makes it `rso-cluster` (AKS) again. `kubectl config get-contexts` shows
+the current one (`*`). To never send a command to the wrong cluster, name the cluster in every command:
+`kubectl --context kind-rso ...`, `helm --kube-context kind-rso ...`.
+
+**Images:** the cluster cannot see the images in your local Docker; it has its own image store
+inside the node container. After every `docker build`, copy the image in:
+`kind load docker-image <image>:<tag> --name rso`. Images from public registries (e.g. `postgis/postgis`)
+the node downloads by itself.
+
+How each service is deployed onto this cluster: "Deploy to Kubernetes" in the service's README.
+The whole system, in this order (the UI's nginx needs the `catalog` Service to exist when it starts),
+from the folder that contains all repos:
+
+```bash
+export CATALOG_DB_PASSWORD=<password>    # copy the CATALOG_DB_PASSWORD= value from hiking-platform/local/.env
+
+docker build -t hiking-catalog:dev hiking-catalog && kind load docker-image hiking-catalog:dev --name rso
+helm upgrade --install catalog hiking-catalog/helm -f hiking-catalog/helm/values-dev.yaml \
+  --set postgresql.auth.password="$CATALOG_DB_PASSWORD" -n dev --create-namespace --kube-context kind-rso
+
+docker build -t hiking-ui:dev hiking-ui && kind load docker-image hiking-ui:dev --name rso
+helm upgrade --install ui hiking-ui/helm -f hiking-ui/helm/values-dev.yaml -n dev --kube-context kind-rso
+
+kubectl --context kind-rso -n dev get pods -w                 # all 1/1 Running, then Ctrl+C
+kubectl --context kind-rso -n dev port-forward svc/ui 8090:80  # http://localhost:8090
+```
+
+The Compose stack (`local/`) also uses ports 8001 and 8090 on the laptop: stop it, or port-forward
+to other laptop ports (e.g. `8091:80`).
+
+```bash
+kind get clusters                                    # list kind clusters
+kubectl --context kind-rso get pods -A               # everything running in the cluster
+kind delete cluster --name rso                       # delete the cluster and all its data (local only)
+```
+
+The cluster keeps running in the background until you delete it (an empty cluster uses about
+0.6 GB RAM). Recreating it later is much faster than the first time, because the node image stays
+cached in Docker.

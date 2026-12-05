@@ -63,7 +63,7 @@ services:
 
   # Web UI: nginx serves the built React app and (temporarily, until the gateway in Phase 3)
   # forwards /api/catalog/ to http://catalog:8000/ (see hiking-ui/nginx.conf).
-  # Laptop port 8090, so it never clashes with "npm run dev" (Vite, port 5173).
+  # Laptop port 8090 -> container port 8080 (laptop 8080 is reserved for Keycloak).
   ui:
     build: ../../hiking-ui
     image: hiking-ui:dev
