@@ -5,6 +5,7 @@ Kubernetes manifests, gateway, Keycloak, Kafka, observability, Terraform and doc
 
 ```
 hiking-platform/
+├── Makefile                   # shortcuts for the commands below (make help)
 ├── local/
 │   ├── docker-compose.yml     # the whole system on a laptop, one command
 │   ├── postgres-init/         # one script per service: creates its own DB + DB user
@@ -12,6 +13,33 @@ hiking-platform/
 └── kind/
     └── kind-config.yaml       # local Kubernetes cluster "rso" (for testing the Helm charts)
 ```
+
+## Shortcuts (Makefile)
+
+The long commands in this README also exist as short `make` targets, run in this folder (or from
+anywhere with `make -C ~/rso-projekt/hiking-platform <target>`). `make help` lists them all, and
+`make -n <target>` prints the real commands without running them. Per-service targets take
+`SVC=catalog` or `SVC=ui`. Each service repo has its own Makefile too (run, test, lint, migrate, ...).
+
+```bash
+make up                         # Compose: build + start everything in the background
+make logs SVC=catalog           # Compose: follow one service's logs
+make kind-all                   # kind: build, load and helm-install catalog, then ui
+make kind-redeploy SVC=catalog  # kind: after a code change (build + kind load + rollout restart)
+make kind-pf SVC=ui             # kind: port-forward → http://localhost:8090 (LOCAL_PORT=8091 to change)
+make aks-status                 # AKS: running or stopped?
+make aks-images                 # AKS: which image (commit SHA) runs in prod
+make aks-pf SVC=catalog         # AKS: port-forward a prod service
+```
+
+| Setting | Default | Description |
+|---|---|---|
+| `CATALOG_DB_PASSWORD` | from `local/.env` | Password of the catalog DB user for `kind-deploy`. Makefile reads `local/.env` itself, so no `export` is needed. |
+| `LOCAL_PORT` | catalog 8001, ui 8090 | Laptop port for `kind-pf` / `aks-pf` (e.g. while Compose already uses 8001/8090). |
+| `DB` | `catalog` | Database for `make psql` (Compose). |
+
+`kind-delete` and `aks-stop` ask for confirmation first. There is deliberately no target that
+deploys to or deletes anything in prod: only the CI/CD pipeline deploys to prod.
 
 ## Local stack (Docker Compose)
 
