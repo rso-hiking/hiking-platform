@@ -129,8 +129,10 @@ inside the node container. After every `docker build`, copy the image in:
 the node downloads by itself.
 
 How each service is deployed onto this cluster: "Deploy to Kubernetes" in the service's README.
-The whole system, in this order (the UI's nginx needs the `catalog` Service to exist when it starts),
-from the folder that contains all repos:
+The whole system: `make kind-all`. By hand it's the same order: every backend first, the UI last,
+because the UI's nginx needs the `catalog`, `profiles` and `weather` Services to exist when it
+starts. Below only catalog + UI; profiles and weather are installed like the catalog (see their
+READMEs), before the UI. From the folder that contains all repos:
 
 ```bash
 export CATALOG_DB_PASSWORD=<password>    # copy the CATALOG_DB_PASSWORD= value from hiking-platform/local/.env

@@ -118,7 +118,8 @@ kind-deploy: ## helm install/upgrade a service with values-dev.yaml (SVC=...)
 kind-redeploy: kind-build ## after a code change: build + load + restart the pods (SVC=...)
 	kubectl --context $(KIND_CTX) -n $(KIND_NS) rollout restart deploy/$(SVC)
 	kubectl --context $(KIND_CTX) -n $(KIND_NS) rollout status deploy/$(SVC)
-# Order matters: the UI's nginx needs the catalog Service to exist when it starts.
+# Order matters: the UI's nginx needs the catalog, profiles and weather Services to exist when
+# it starts.
 kind-all: ## build and deploy every service (backends first, then ui)
 	$(MAKE) kind-build kind-deploy SVC=catalog
 	$(MAKE) kind-build kind-deploy SVC=profiles
