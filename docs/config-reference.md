@@ -24,6 +24,11 @@ from four sources; **the first one that has it wins**:
 - **Feature flags** are boolean settings named `FEATURE_<NAME>`. Each service shows its flags at
   `GET /config/features`, so the UI can hide what is switched off.
 
+**Ports** are not a setting of the services: every service listens on port 8000 inside its
+container (`CMD` in the Dockerfile, a convention for all services). Which port it gets from
+outside is configured per environment: Compose `ports:` (e.g. `8001:8000`), the Kubernetes Service
+(`catalog:8000`), later the gateway route (`/api/catalog`).
+
 ## catalog
 
 | Parameter (env) | YAML key / chart value | Purpose | Default | Example | Source: local / Compose / kind / AKS |
