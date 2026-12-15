@@ -138,7 +138,7 @@ Priority: **P0** = mandatory, **P1** = cheap and high value (do early), **P2** =
 
 | # | Requirement | Mandatory | Points | Priority | Phase | How you'll satisfy it (short) |
 |---|---|---|---|---|---|---|
-| R1 | Git repository (README, branching) | yes | 2 | P0 | 0 | GitHub org, repo per service, `main` + `dev` + feature branches |
+| R1 | Git repository (README, branching) | yes | 2 | P0 | 0 | GitHub org, repo per service, `main` + `dev` |
 | R2 | Microservices + cloud-native app on K8s | yes | 5 | P0 | 1 to 2 | 4 to 6 FastAPI services + UI, K8s Deployments/Services, clean architecture |
 | R3 | Database per service | yes | 3 | P0 | 1 to 2 | Own PostgreSQL DB + own DB user per service, tables + seed data |
 | R4 | Documentation | yes | 3 | P0 | all | READMEs, `docs/` in platform repo, architecture + runbook |
@@ -471,10 +471,9 @@ hiking-platform/
 
 ### 5.6 Branching strategy (R1)
 
-- `main`: production. Protected: changes only via pull request; **merging to `main` deploys to AKS** (`prod`).
-- `dev`: integration branch. CI runs tests and builds on every push. Deploy it locally/kind.
-- Feature branches: `feat/<short-name>`, `fix/<short-name>`, branched from `dev`, merged into `dev` by PR (the other person reviews; it's also how you learn each other's code for the defense).
-- Release: PR `dev` → `main` when a set of features works.
+- `main`: production. Changes reach it only through a pull request `dev` → `main`; **merging to `main` deploys to AKS** (`prod`).
+- `dev`: development branch. New features are committed here directly; CI runs lint and tests on every push. Deploy it locally/kind.
+- Release: PR `dev` → `main` when a set of features works. The deploy runs only if the CI `test` job passes.
 - Commit messages: [Conventional Commits](https://www.conventionalcommits.org/) style (`feat(catalog): add distance filter`), short and descriptive.
 
 ### 5.7 Conventions to agree on day 1
@@ -537,7 +536,7 @@ Overview:
 4. **Create the repos** (empty, public, with README): start with `hiking-platform`, `hiking-catalog`, `hiking-ui`, and the `.github` profile repo. Create the others when you start them.
 5. **Install local tools** (section 4.1) and create `~/rso/`. Clone the repos there.
 6. **Agree on conventions** (section 5.7) and write them into `hiking-platform/README.md`.
-7. **Set up branch protection** on `main` (section 8.3) and create a `dev` branch in each repo.
+7. **Create a `dev` branch** in each repo (section 5.6).
 8. **Pick a communication channel** (Slack/Discord) and a task board (GitHub Projects on the org, with a column per phase).
 9. **Read the demo app** (`github.com/Cloud-Computing-FRI`): open `delivery-app-orders` and trace a request from `web/api.py` → `usecases/create_order.py` → `adapters/`. Then read its `helm/` and `.github/workflows/ci-cd.yml`. You'll reuse these patterns heavily.
 
@@ -663,8 +662,8 @@ Do the same for the UI chart. **Understand:** what each template renders to (`he
 #### Step 1.8: To the cloud with CI/CD (details in sections 7 and 8)
 
 1. **Azure (once):** create ACR and attach it to AKS (7.3); create a managed identity for GitHub Actions with federated credentials and roles (7.4).
-2. **GitHub (once):** set org secrets (8.4), create a `prod` environment in each repo (8.5).
-3. **Workflow** `.github/workflows/ci-cd.yml` in `hiking-catalog` (skeleton in 9.6):
+2. **GitHub (once):** set org secrets (8.3), create a `prod` environment in each repo (8.4).
+3. **Workflow** `.github/workflows/ci-cd.yml` in `hiking-catalog` (skeleton in 8.5):
    - on PR / push to `dev`: lint + test + `helm lint`
    - on push to `main`: test → build image tagged with the commit SHA → push to ACR → `helm upgrade --install` into namespace `prod` with `values-prod.yaml` and `--set image.tag=<sha>`
 4. **Prod database (temporary):** until Phase 3, it's fine to keep in-cluster Postgres in prod too (set `postgresql.enabled: true` in prod values for now) so the pipeline can be tested independently. Phase 3 moves prod to Azure Database for PostgreSQL.
@@ -1219,11 +1218,7 @@ cd ~/rso && for R in hiking-platform hiking-catalog hiking-ui; do gh repo clone 
 
 Use the service's name and description as the repo name/description (the gist asks for this). Add a `.gitignore` per language (Python: `.venv/`, `__pycache__/`, `.env`; Node: `node_modules/`, `dist/`, `.env`).
 
-### 8.3 Protect `main` (and `dev`)
-
-Repo → **Settings → Rules → Rulesets → New branch ruleset**: target branches `main` and `dev`; enable *Require a pull request before merging* (1 approval, so you review each other's work; 0 if it blocks you too much), *Require status checks to pass* (select your `test` job after it has run once), *Block force pushes*.
-
-### 8.4 Secrets and variables (org level, shared by all repos)
+### 8.3 Secrets and variables (org level, shared by all repos)
 
 Org → **Settings → Secrets and variables → Actions**. Secrets are hidden; variables are visible plain config.
 
@@ -1248,11 +1243,11 @@ gh variable set AKS_CLUSTER_NAME --org $ORG --visibility all --body "rso-cluster
 
 Remember: on the Free plan, org secrets only reach **public** repos.
 
-### 8.5 Environments
+### 8.4 Environments
 
 Each deploying repo → **Settings → Environments → New environment** `prod`. The deploy job declares `environment: prod`, which is part of the OIDC subject Azure checks (7.4). Optional: *Required reviewers* = a manual approval button before each prod deploy (a nice "release gate" for the report; skip it if it slows you down).
 
-### 8.6 Workflow skeleton for a Python service
+### 8.5 Workflow skeleton for a Python service
 
 `.github/workflows/ci-cd.yml`. Start from the demo's workflow and adapt; use current major versions of the actions.
 
@@ -1318,7 +1313,7 @@ jobs:
 
 The UI workflow is the same shape, with `actions/setup-node` + `npm ci && npm run lint && npm run build` in the test job. Tagging images with the **commit SHA** means you always know which code runs in prod, and rollback = redeploy an older SHA (or `helm rollback`).
 
-### 8.7 Organizing the work
+### 8.6 Organizing the work
 
 - **GitHub Projects** board on the org: columns Backlog / In progress / Review / Done; one issue per requirement (R1 to R24) and per feature, labelled with the phase and the owner.
 - Link PRs to issues (`Closes #12`), so the history documents who did what (useful for the report's "contributions" section).
