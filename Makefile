@@ -20,9 +20,10 @@ SHELL := /bin/bash
 # so make's echo of a command shows the variable name, never the password.
 export CATALOG_DB_PASSWORD
 export PROFILES_DB_PASSWORD
+export WEATHER_DB_PASSWORD
 
 # ---- settings; any of them can be overridden: make kind-pf SVC=ui LOCAL_PORT=8091 ----
-SERVICES     := catalog profiles ui
+SERVICES     := catalog profiles weather ui
 # Folder that contains all repos side by side (hiking-catalog, hiking-ui, ...).
 REPOS        := ..
 COMPOSE      := docker compose -f local/docker-compose.yml
@@ -42,6 +43,8 @@ LOCAL_PORT_catalog := 8001
 SVC_PORT_catalog   := 8000
 LOCAL_PORT_profiles := 8002
 SVC_PORT_profiles   := 8000
+LOCAL_PORT_weather  := 8005
+SVC_PORT_weather    := 8000
 LOCAL_PORT_ui      := 8090
 SVC_PORT_ui        := 80
 # LOCAL_PORT=... on the command line wins (e.g. when Compose already uses 8001/8090).
@@ -52,6 +55,7 @@ PF_PORTS = $(PF_LOCAL):$(SVC_PORT_$(SVC))
 # kind and needs the DB user's password.
 HELM_ARGS_catalog = --set postgresql.auth.password="$$CATALOG_DB_PASSWORD"
 HELM_ARGS_profiles = --set postgresql.auth.password="$$PROFILES_DB_PASSWORD"
+HELM_ARGS_weather = --set postgresql.auth.password="$$WEATHER_DB_PASSWORD"
 HELM_ARGS_ui      =
 
 # ---- helpers ----
@@ -69,11 +73,11 @@ help: ## list all targets
 	@echo
 	@echo "SVC = $(SERVICES).  Example: make kind-redeploy SVC=catalog"
 
-##@ Local stack (Docker Compose, ports: catalog 8001, profiles 8002, ui 8090, postgres 5432)
+##@ Local stack (Docker Compose, ports: catalog 8001, profiles 8002, weather 8005, ui 8090, postgres 5432)
 .PHONY: up down reset ps logs rebuild psql
 up: ## build images and start everything in the background
 	$(COMPOSE) up --build -d
-	@echo "UI: http://localhost:8090   catalog API: http://localhost:8001/docs   profiles API: http://localhost:8002/docs"
+	@echo "UI: http://localhost:8090   catalog API: http://localhost:8001/docs   profiles API: http://localhost:8002/docs   weather API: http://localhost:8005/docs"
 down: ## stop and remove the containers (DB data is kept)
 	$(COMPOSE) down
 reset: ## stop and also delete the DB volume (next "up" starts with a fresh, seeded DB)
@@ -114,10 +118,12 @@ kind-deploy: ## helm install/upgrade a service with values-dev.yaml (SVC=...)
 kind-redeploy: kind-build ## after a code change: build + load + restart the pods (SVC=...)
 	kubectl --context $(KIND_CTX) -n $(KIND_NS) rollout restart deploy/$(SVC)
 	kubectl --context $(KIND_CTX) -n $(KIND_NS) rollout status deploy/$(SVC)
-# Order matters: the UI's nginx needs the catalog Service to exist when it starts.
+# Order matters: the UI's nginx needs the catalog, profiles and weather Services to exist when
+# it starts.
 kind-all: ## build and deploy every service (backends first, then ui)
 	$(MAKE) kind-build kind-deploy SVC=catalog
 	$(MAKE) kind-build kind-deploy SVC=profiles
+	$(MAKE) kind-build kind-deploy SVC=weather
 	$(MAKE) kind-build kind-deploy SVC=ui
 kind-pods: ## pods, services and volumes in the dev namespace
 	kubectl --context $(KIND_CTX) -n $(KIND_NS) get pods,svc,pvc

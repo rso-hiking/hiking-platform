@@ -46,6 +46,20 @@ outside is configured per environment: Compose `ports:` (e.g. `8001:8000`), the 
 
 TODO (profiles owner): ConfigMap file, `LOG_LEVEL`, feature flags, like the catalog.
 
+## weather
+
+| Parameter (env) | YAML key / chart value | Purpose | Default | Example | Source: local / Compose / kind / AKS |
+|---|---|---|---|---|---|
+| `DATABASE_URL` | none (secret) | SQLAlchemy URL of the weather DB = the forecast cache (contains the password). Unset = cache in memory (lost on restart). | unset | `postgresql+psycopg://weather:***@weather-postgresql:5432/weather` | `.env` / `environment:` / Secret `weather-db` (chart, from `--set`) / Secret `weather-db` (chart, password from GitHub secret `WEATHER_DB_PASSWORD`); Phase 3: Secret `db-weather` |
+| `LOG_LEVEL` | `log_level` / `config.logLevel` | How much the service logs; `DEBUG` also logs every cache hit. | `INFO` | `DEBUG` | `.env` / `INFO` / ConfigMap `DEBUG` / ConfigMap `INFO` |
+| `OPEN_METEO_URL` | `open_meteo_url` / `config.openMeteo.url` | Open-Meteo's forecast endpoint (no API key). | `https://api.open-meteo.com/v1/forecast` | (a mock server in a demo) | `.env` / default / ConfigMap / ConfigMap |
+| `OPEN_METEO_TIMEOUT_SECONDS` | `open_meteo_timeout_seconds` / `config.openMeteo.timeoutSeconds` | How long to wait for Open-Meteo; slower = `503 WEATHER_UNAVAILABLE`. Must be > 0. | `5` | `2` | `.env` / default / ConfigMap `5` / ConfigMap `5` |
+| `CACHE_TTL_MINUTES` | `cache_ttl_minutes` / `config.cacheTtlMinutes` | How long a fetched forecast is reused; `0` = always ask Open-Meteo. | `180` | `0` | `.env` / default / ConfigMap `180` / ConfigMap `180` |
+| `FORECAST_MAX_DAYS` | `forecast_max_days` / `config.forecastMaxDays` | Forecasts for today .. today + N days (0-15, Open-Meteo's limit); other days answer `"available": false`. | `14` | `7` | `.env` / default / ConfigMap `14` / ConfigMap `14` |
+| `CONFIG_FILE` | | Path of the YAML config file. | `/config/app.yaml` | `./app.yaml` | not set anywhere (default) |
+
+No feature flags (so no `GET /config/features`).
+
 ## ui
 
 No runtime configuration yet. Planned (step 2.5): `/config.js` written by a ConfigMap (e.g. the
