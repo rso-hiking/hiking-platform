@@ -23,6 +23,8 @@ services:
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?set it in .env (cp .env.example .env)}
       # Read by postgres-init/02-profiles.sh.
       PROFILES_DB_PASSWORD: ${PROFILES_DB_PASSWORD:?set it in .env (cp .env.example .env)}
+      # Read by postgres-init/03-weather.sh.
+      WEATHER_DB_PASSWORD: ${WEATHER_DB_PASSWORD:?set it in .env (cp .env.example .env)}
     ports:
       - "5432:5432"
     volumes:
@@ -86,6 +88,32 @@ services:
       - "8002:8000"
     depends_on:
       profiles-migrate:
+        condition: service_completed_successfully
+
+  # Weather: migrate job (no seed: the forecast cache starts empty), then the service.
+  # It calls Open-Meteo on the internet, so the laptop needs internet access.
+  weather-migrate:
+    build: ../../hiking-weather
+    image: hiking-weather:dev
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://weather:${WEATHER_DB_PASSWORD}@postgres:5432/weather
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  weather:
+    build: ../../hiking-weather
+    image: hiking-weather:dev
+    environment:
+      DATABASE_URL: postgresql+psycopg://weather:${WEATHER_DB_PASSWORD}@postgres:5432/weather
+      # All weather settings: docs/config-reference.md. Others keep their defaults
+      # (Open-Meteo timeout 5 s, cache 180 min, forecast window 14 days).
+      LOG_LEVEL: INFO
+    ports:
+      - "8005:8000"
+    depends_on:
+      weather-migrate:
         condition: service_completed_successfully
 
   # Web UI: nginx serves the built React app and (temporarily, until the gateway in Phase 3)

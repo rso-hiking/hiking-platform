@@ -52,14 +52,18 @@ cp .env.example .env               # once
 docker compose up --build          # add -d to run in the background
 ```
 
-Startup order: `postgres` becomes healthy → `catalog-migrate` runs the Alembic migrations and the
-seed, then exits with 0 → `catalog` starts → `ui` starts.
+Startup order: `postgres` becomes healthy → each service's `*-migrate` job runs the Alembic
+migrations (catalog and profiles also the seed), then exits with 0 → the service starts → `ui` starts.
 
 | Service | Port on the laptop | What it is |
 |---|---|---|
 | `postgres` | 5432 | PostgreSQL 16 + PostGIS 3.5; one database + user per service |
 | `catalog-migrate` | – | one-off job: `alembic upgrade head` + seed, then exits |
 | `catalog` | 8001 | catalog API, e.g. http://localhost:8001/docs |
+| `profiles-migrate` | – | one-off job: `alembic upgrade head` + seed, then exits |
+| `profiles` | 8002 | profiles API, http://localhost:8002/docs |
+| `weather-migrate` | – | one-off job: `alembic upgrade head` (no seed: the forecast cache starts empty) |
+| `weather` | 8005 | weather API, http://localhost:8005/docs; calls Open-Meteo, so it needs internet access |
 | `ui` | 8090 | web UI (nginx), http://localhost:8090; forwards `/api/catalog/` to the catalog |
 
 Inside the Compose network, services reach each other by service name (`postgres:5432`), not via `localhost`.
@@ -70,6 +74,8 @@ Inside the Compose network, services reach each other by service name (`postgres
 |---|---|
 | `POSTGRES_PASSWORD` | Password of the `postgres` superuser of the local DB server. |
 | `CATALOG_DB_PASSWORD` | Password of the `catalog` DB user; used by the init script and in the catalog's `DATABASE_URL`. |
+| `PROFILES_DB_PASSWORD` | Password of the `profiles` DB user (same use, for profiles). |
+| `WEATHER_DB_PASSWORD` | Password of the `weather` DB user (same use, for weather). |
 
 ### Everyday commands
 
@@ -91,6 +97,10 @@ docker compose down -v                       # also delete the DB volume (fresh 
   `uv run uvicorn` on port 8001.
 - **Changed a script in `postgres-init/` and nothing happened**: init scripts run only when the
   DB volume is empty. `docker compose down -v` and start again.
+- **A new service's database is missing** (e.g. `password authentication failed for user "weather"`
+  after pulling a new `postgres-init/03-weather.sh`): same cause. To keep the other data, add the
+  new password to `local/.env`, then run only the new script by hand:
+  `docker compose up -d postgres && docker compose exec -e POSTGRES_DB=postgres postgres /docker-entrypoint-initdb.d/03-weather.sh`
 - **"required variable ... is missing"**: there is no `local/.env`; run `cp .env.example .env`.
 - **`catalog` doesn't start**: check `docker compose logs catalog-migrate`; the service waits for
   the migration job to succeed.
