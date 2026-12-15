@@ -56,6 +56,9 @@ services:
     image: hiking-catalog:dev
     environment:
       DATABASE_URL: postgresql+psycopg://catalog:${CATALOG_DB_PASSWORD}@postgres:5432/catalog
+      # All catalog settings: docs/config-reference.md. Locally: normal logs, import allowed.
+      LOG_LEVEL: INFO
+      FEATURE_TRAIL_IMPORT: "true"
     ports:
       - "8001:8000"
     depends_on:
