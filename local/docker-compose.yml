@@ -21,6 +21,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env (cp .env.example .env)}
       # Read by postgres-init/01-catalog.sh when it creates the catalog user.
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?set it in .env (cp .env.example .env)}
+      # Read by postgres-init/02-profiles.sh.
+      PROFILES_DB_PASSWORD: ${PROFILES_DB_PASSWORD:?set it in .env (cp .env.example .env)}
     ports:
       - "5432:5432"
     volumes:
@@ -61,6 +63,28 @@ services:
       catalog-migrate:
         condition: service_completed_successfully
 
+  # Profiles: same pattern as the catalog (migrate + seed job, then the service).
+  profiles-migrate:
+    build: ../../hiking-profiles
+    image: hiking-profiles:dev
+    command: ["sh", "-c", "alembic upgrade head && python -m app.adapters.db.seed"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://profiles:${PROFILES_DB_PASSWORD}@postgres:5432/profiles
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  profiles:
+    build: ../../hiking-profiles
+    image: hiking-profiles:dev
+    environment:
+      DATABASE_URL: postgresql+psycopg://profiles:${PROFILES_DB_PASSWORD}@postgres:5432/profiles
+    ports:
+      - "8002:8000"
+    depends_on:
+      profiles-migrate:
+        condition: service_completed_successfully
+
   # Web UI: nginx serves the built React app and (temporarily, until the gateway in Phase 3)
   # forwards /api/catalog/ to http://catalog:8000/ (see hiking-ui/nginx.conf).
   # Laptop port 8090 -> container port 8080 (laptop 8080 is reserved for Keycloak).
@@ -70,8 +94,9 @@ services:
     ports:
       - "8090:8080"
     depends_on:
-      # nginx looks up the name "catalog" when it starts, so the catalog container must exist.
+      # nginx looks up "catalog" and "profiles" when it starts, so both containers must exist.
       - catalog
+      - profiles
 
 volumes:
   postgres-data:
